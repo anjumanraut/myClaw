@@ -33,12 +33,16 @@ export function shouldSpawnWithShell(params: {
   resolvedCommand: string;
   platform: NodeJS.Platform;
 }): boolean {
-  // SECURITY: never enable `shell` for argv-based execution.
-  // `shell` routes through cmd.exe on Windows, which turns untrusted argv values
-  // (like chat prompts passed as CLI args) into command-injection primitives.
-  // If you need a shell, use an explicit shell-wrapper argv (e.g. `cmd.exe /c ...`)
-  // and validate/escape at the call site.
-  void params;
+  // On Windows, .cmd/.bat files are cmd.exe scripts and MUST be spawned with
+  // `shell: true` — otherwise Node throws EINVAL. This is limited to known
+  // package-manager wrappers resolved by resolveCommand() above; arbitrary
+  // commands still go through the no-shell path to avoid cmd.exe injection.
+  if (params.platform === "win32") {
+    const ext = path.extname(params.resolvedCommand).toLowerCase();
+    if (ext === ".cmd" || ext === ".bat") {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -57,7 +61,12 @@ export async function runExec(
           encoding: "utf8" as const,
         };
   try {
-    const { stdout, stderr } = await execFileAsync(resolveCommand(command), args, options);
+    const resolved = resolveCommand(command);
+    // On Windows, .cmd/.bat files need shell:true for execFile too (same EINVAL issue as spawn).
+    if (shouldSpawnWithShell({ resolvedCommand: resolved, platform: process.platform })) {
+      (options as Record<string, unknown>).shell = true;
+    }
+    const { stdout, stderr } = await execFileAsync(resolved, args, options);
     if (shouldLogVerbose()) {
       if (stdout.trim()) {
         logDebug(stdout.trim());

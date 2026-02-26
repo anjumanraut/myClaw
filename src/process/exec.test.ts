@@ -48,10 +48,40 @@ function waitForLine(
 }
 
 describe("runCommandWithTimeout", () => {
-  it("never enables shell execution (Windows cmd.exe injection hardening)", () => {
+  it("enables shell for .cmd files on Windows (spawn EINVAL fix)", () => {
     expect(
       shouldSpawnWithShell({
         resolvedCommand: "npm.cmd",
+        platform: "win32",
+      }),
+    ).toBe(true);
+    expect(
+      shouldSpawnWithShell({
+        resolvedCommand: "pnpm.cmd",
+        platform: "win32",
+      }),
+    ).toBe(true);
+  });
+
+  it("does not enable shell for .cmd files on non-Windows", () => {
+    expect(
+      shouldSpawnWithShell({
+        resolvedCommand: "npm.cmd",
+        platform: "linux",
+      }),
+    ).toBe(false);
+  });
+
+  it("does not enable shell for non-.cmd executables on Windows", () => {
+    expect(
+      shouldSpawnWithShell({
+        resolvedCommand: "node",
+        platform: "win32",
+      }),
+    ).toBe(false);
+    expect(
+      shouldSpawnWithShell({
+        resolvedCommand: "python.exe",
         platform: "win32",
       }),
     ).toBe(false);
